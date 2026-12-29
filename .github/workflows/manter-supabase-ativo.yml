@@ -1,0 +1,76 @@
+name: Manter Supabase ativo
+
+# O plano grátis do Supabase pausa o projeto após ~7 dias com pouco uso.
+# Este workflow lê os produtos públicos algumas vezes por dia e falha
+# (o GitHub avisa por e-mail) se o banco parar de responder ou se o .env
+# voltar a apontar para outro banco.
+# Não faz build nem deploy.
+
+on:
+  schedule:
+    - cron: '17 */4 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/manter-supabase-ativo.yml'
+      - '.env'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manter-supabase-ativo
+  cancel-in-progress: false
+
+env:
+  PROJETO_ESPERADO: ecvmnfiewsovcpvviklz
+
+jobs:
+  consultar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir para qual banco o site aponta
+        run: |
+          url=$(sed -n 's/^VITE_SUPABASE_URL="\(.*\)"$/\1/p' .env)
+          if [ "$url" != "https://${PROJETO_ESPERADO}.supabase.co" ]; then
+            echo "::error::O .env aponta para outro banco: ${url:-vazio}"
+            exit 1
+          fi
+
+      - name: Ler os produtos no banco
+        run: |
+          key=$(sed -n 's/^VITE_SUPABASE_PUBLISHABLE_KEY="\(.*\)"$/\1/p' .env)
+          base="https://${PROJETO_ESPERADO}.supabase.co/rest/v1"
+          for i in 1 2 3; do
+            corpo=$(curl -sS --fail-with-body --retry 4 --retry-delay 15 --retry-all-errors --max-time 30 \
+              -H "apikey: $key" -H "Authorization: Bearer $key" \
+              "$base/products_public?select=id&active=eq.true&limit=10") || {
+                echo "::error::O banco não respondeu. Pode ter pausado: supabase.com/dashboard/project/${PROJETO_ESPERADO}"
+                exit 1
+              }
+            total=$(echo "$corpo" | jq 'length')
+            echo "Consulta $i: $total produto(s) ativo(s)"
+            if [ "$total" -lt 1 ]; then
+              echo "::error::O banco respondeu, mas sem produtos ativos."
+              exit 1
+            fi
+            sleep 5
+          done
+
+  # O GitHub desliga agendamentos de repositório público após 60 dias sem
+  # atividade. Reativar o próprio workflow renova esse prazo.
+  renovar-agendamento:
+    if: always() && github.event_name != 'pull_request'
+    needs: consultar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Reativar este workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/manter-supabase-ativo.yml/enable"
