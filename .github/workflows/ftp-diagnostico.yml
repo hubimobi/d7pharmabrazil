@@ -20,7 +20,9 @@ jobs:
         env:
           LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
+          set -o pipefail
           cat > "$RUNNER_TEMP/l.lftp" <<'EOF'
+          set cmd:fail-exit yes
           set ftp:ssl-allow yes
           set ssl:verify-certificate no
           set net:max-retries 2
