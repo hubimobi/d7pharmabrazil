@@ -1,0 +1,33 @@
+# Página inicial: Active Kids (index.html).
+# A loja antiga (React) fica em loja.html e continua atendendo as outras rotas:
+# /produtos, /checkout, /acompanhar-pedido, /login, /admin etc.
+DirectoryIndex index.html
+
+RewriteEngine On
+
+# Retorno da autorização do Bling chega em /?code=...&state=... e é tratado pela loja
+RewriteCond %{QUERY_STRING} (^|&)code= [NC]
+RewriteCond %{QUERY_STRING} (^|&)state= [NC]
+RewriteRule ^(index\.html)?$ loja.html [L]
+
+# Rotas que não são arquivo nem pasta vão para a loja
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ loja.html [L]
+
+<IfModule mod_headers.c>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+  <FilesMatch "\.(?:js|css)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  # Fotos, fontes e vídeos não têm versão no nome: cache curto para trocas aparecerem
+  <FilesMatch "\.(?:woff2|woff|svg|png|jpg|jpeg|webp|gif|ico|mp4)$">
+    Header set Cache-Control "public, max-age=86400"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml
+</IfModule>

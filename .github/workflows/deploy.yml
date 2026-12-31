@@ -24,13 +24,40 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Página inicial = Active Kids; loja antiga segue em loja.html nas outras rotas
+      - name: Montar site (Active Kids + loja)
+        run: bash scripts/montar-site.sh
+
+      # Antes da primeira troca, guarda no servidor o index.html e o .htaccess antigos
+      - name: Guardar a página inicial antiga
+        env:
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lftp > /dev/null
+          mkdir -p "$RUNNER_TEMP/antigo" && cd "$RUNNER_TEMP/antigo"
+          abrir="set cmd:fail-exit yes; set ftp:ssl-allow yes; set ssl:verify-certificate no; set net:max-retries 2; set net:timeout 30; open --env-password -u d7pharmabrazil web2138.uni5.net"
+          lftp -c "$abrir; cls -1 /www/" > lista.txt
+          if grep -q '_loja-antiga-2026-12-31' lista.txt; then echo "Cópia já existe."; exit 0; fi
+          lftp -c "$abrir; get /www/index.html -o index.html"
+          lftp -c "$abrir; get /www/.htaccess -o htaccess-antigo.txt" || echo "Servidor sem .htaccess."
+          printf 'Require all denied\n' > .htaccess
+          rm lista.txt
+          lftp -c "$abrir; mkdir /www/_loja-antiga-2026-12-31; cd /www/_loja-antiga-2026-12-31; put .htaccess; put index.html"
+          [ ! -f htaccess-antigo.txt ] || lftp -c "$abrir; cd /www/_loja-antiga-2026-12-31; put htaccess-antigo.txt"
+
       - name: Deploy via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
-          server: ftp.d7pharmabrazil.com.br
+          # Endereço direto da KingHost: ftp.d7pharmabrazil.com.br passa pela
+          # Cloudflare, que não encaminha FTP (causa das falhas desde 05/07/2026).
+          server: web2138.uni5.net
           username: d7pharmabrazil
           password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          security: loose
           server-dir: /www/
+          # Estado novo: o primeiro envio manda tudo e não apaga nada do servidor
+          state-name: deploy-estado-active-kids.json
           local-dir: ./dist/
           exclude: |
             **/.git*
