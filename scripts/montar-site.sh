@@ -11,10 +11,12 @@ cd "$(dirname "$0")/.."
 faltando=0
 for f in $(grep -oE '(src|href|poster)="(img|fonts)/[^"]+"|(src|href)="[a-z0-9_-]+\.mp4"|url\((img|fonts)/[^)]+\)' active-kids/index.html \
            | sed -E 's/^[a-z]+="//; s/^url\(//; s/["\)]$//' | sort -u); do
+  case "$f" in *.mp4) [ -s "active-kids/$f" ] || echo "Sem active-kids/$f: entra a imagem de capa no lugar do vídeo."; continue;; esac
   [ -s "active-kids/$f" ] || { echo "Falta active-kids/$f"; faltando=1; }
 done
 [ "$faltando" = 0 ] || exit 1
 
 mv dist/index.html dist/loja.html
 cp -R active-kids/. dist/
+python3 scripts/video-por-capa.py dist
 echo "Site montado: $(find dist -type f | wc -l) arquivos."
